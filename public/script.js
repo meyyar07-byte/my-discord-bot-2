@@ -3,7 +3,11 @@ let rewards = [];
 
 async function api(url, options = {}) {
     const response = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: {
+            "Content-Type": "application/json",
+            ...(options.headers || {})
+        },
         ...options
     });
 
@@ -46,31 +50,37 @@ async function loadDashboard() {
         const data = await api("/api/status");
 
         const online = document.querySelector(".online");
+
         if (online) {
             online.textContent = data.online
                 ? "System Online"
                 : "System Offline";
         }
 
-        if (data.serverCount !== undefined) {
-            setValue("serverCount", data.serverCount);
-            const count = document.getElementById("serverCount");
-            if (count) count.textContent = data.serverCount;
+        const count = document.getElementById("serverCount");
+
+        if (count) {
+            count.textContent = data.servers ?? 0;
         }
 
         const status = document.getElementById("botStatus");
+
         if (status) {
             status.textContent = data.online
-                ? "Connected"
+                ? `Connected: ${data.bot || "Bot"}`
                 : "Disconnected";
         }
+
+        const levelData = await api("/api/level-settings");
+        setValue("levelState", levelData.enabled ? "On" : "Off");
+
     } catch (error) {
         setStatus("botStatus", "Backend not connected.");
         console.error("Dashboard:", error);
     }
 }
 
-// DISCORD CHANNELS AND ROLES
+// SELECT MENUS
 
 function fillSelect(id, items, placeholder, selected = "") {
     const select = document.getElementById(id);
@@ -90,7 +100,7 @@ function fillSelect(id, items, placeholder, selected = "") {
         select.appendChild(option);
     }
 
-    if (selected) select.value = selected;
+    select.value = selected || "";
 }
 
 async function loadDiscordOptions() {
@@ -109,34 +119,30 @@ async function loadDiscordOptions() {
         const data = await api("/api/discord-options");
 
         channelIds.forEach(id => {
-            fillSelect(
-                id,
-                data.channels,
-                "Select a channel"
-            );
+            fillSelect(id, data.channels, "Select a channel");
         });
 
         categoryIds.forEach(id => {
-            fillSelect(
-                id,
-                data.categories,
-                "Select a category"
-            );
+            fillSelect(id, data.categories, "Select a category");
         });
 
         roleIds.forEach(id => {
-            fillSelect(
-                id,
-                data.roles,
-                "Select a role"
-            );
+            fillSelect(id, data.roles, "Select a role");
         });
+
+        await Promise.all([
+            loadWelcome(),
+            loadGoodbye(),
+            loadLevels(),
+            loadOtherSettings()
+        ]);
 
     } catch (error) {
         console.error("Discord options:", error);
 
         [...channelIds, ...categoryIds, ...roleIds].forEach(id => {
             const select = document.getElementById(id);
+
             if (select) {
                 select.replaceChildren(
                     new Option("Could not load options", "")
@@ -170,6 +176,7 @@ async function loadLevels() {
         renderRewards();
 
         setStatus("levelStatus", "Settings loaded successfully.");
+
     } catch (error) {
         setStatus("levelStatus", "Could not load level settings.");
         console.error(error);
@@ -194,9 +201,9 @@ async function saveLevels() {
         !Number.isFinite(data.minXP) ||
         !Number.isFinite(data.maxXP) ||
         !Number.isFinite(data.cooldown) ||
+        data.xpAmount < 0 ||
         data.minXP < 0 ||
         data.maxXP < data.minXP ||
-        data.xpAmount < 0 ||
         data.cooldown < 0
     ) {
         setStatus("levelStatus", "Check the XP values.");
@@ -212,13 +219,15 @@ async function saveLevels() {
         });
 
         setStatus("levelStatus", "Settings saved successfully!");
+        setValue("levelState", data.enabled ? "On" : "Off");
+
     } catch (error) {
         setStatus("levelStatus", "Could not save settings.");
         console.error(error);
     }
 }
 
-// MEMBER LEVEL MANAGEMENT
+// MEMBER MANAGEMENT
 
 async function updateMember() {
     const memberId = getValue("memberId").trim();
@@ -226,30 +235,38 @@ async function updateMember() {
     const level = Number(getValue("memberLevel"));
 
     if (
-        !memberId ||
+        !/^\d{17,20}$/.test(memberId) ||
         !Number.isInteger(xp) ||
         !Number.isInteger(level) ||
         xp < 0 ||
         level < 0
     ) {
-        setStatus("memberStatus", "Enter a valid member ID, XP and level.");
+        setStatus(
+            "memberStatus",
+            "Enter a valid Discord ID, XP and level."
+        );
         return;
     }
 
     try {
         await api("/api/member-level", {
             method: "POST",
-            body: JSON.stringify({ memberId, xp, level })
+            body: JSON.stringify({
+                userId: memberId,
+                xp,
+                level
+            })
         });
 
         setStatus("memberStatus", "Member updated successfully!");
+
     } catch (error) {
         setStatus("memberStatus", "Could not update member.");
         console.error(error);
     }
 }
 
-// LEVEL ROLE REWARDS
+// ROLE REWARDS
 
 function addReward() {
     const level = Number(getValue("rewardLevel"));
@@ -261,6 +278,7 @@ function addReward() {
     }
 
     rewards.push({ level, roleId });
+
     renderRewards();
 
     setValue("rewardLevel", "");
@@ -297,7 +315,7 @@ function renderRewards() {
     });
 }
 
-// WELCOME SETTINGS
+// WELCOME
 
 async function loadWelcome() {
     try {
@@ -306,6 +324,7 @@ async function loadWelcome() {
         setChecked("welcomeEnabled", data.enabled);
         setValue("welcomeChannel", data.channelId);
         setValue("welcomeMessage", data.message);
+
     } catch (error) {
         console.error("Welcome settings:", error);
     }
@@ -325,13 +344,14 @@ async function saveWelcome() {
         });
 
         setStatus("welcomeStatus", "Welcome settings saved!");
+
     } catch (error) {
         setStatus("welcomeStatus", "Could not save welcome settings.");
         console.error(error);
     }
 }
 
-// GOODBYE SETTINGS
+// GOODBYE
 
 async function loadGoodbye() {
     try {
@@ -340,6 +360,7 @@ async function loadGoodbye() {
         setChecked("goodbyeEnabled", data.enabled);
         setValue("goodbyeChannel", data.channelId);
         setValue("goodbyeMessage", data.message);
+
     } catch (error) {
         console.error("Goodbye settings:", error);
     }
@@ -359,6 +380,7 @@ async function saveGoodbye() {
         });
 
         setStatus("goodbyeStatus", "Goodbye settings saved!");
+
     } catch (error) {
         setStatus("goodbyeStatus", "Could not save goodbye settings.");
         console.error(error);
@@ -382,6 +404,7 @@ async function loadOtherSettings() {
         setValue("suggestionChannel", data.suggestions?.channelId);
 
         setValue("botPrefix", data.bot?.prefix ?? "!");
+
     } catch (error) {
         console.error("Settings:", error);
     }
@@ -393,18 +416,15 @@ async function saveOtherSettings() {
             enabled: getChecked("moderationEnabled"),
             logChannel: getValue("logChannel")
         },
-
         tickets: {
             enabled: getChecked("ticketsEnabled"),
             categoryId: getValue("ticketCategory"),
             supportRoleId: getValue("supportRole")
         },
-
         suggestions: {
             enabled: getChecked("suggestionsEnabled"),
             channelId: getValue("suggestionChannel")
         },
-
         bot: {
             prefix: getValue("botPrefix", "!").trim()
         }
@@ -420,8 +440,9 @@ async function saveOtherSettings() {
         setStatus("ticketsStatus", "Settings saved!");
         setStatus("suggestionsStatus", "Settings saved!");
         setStatus("generalStatus", "Settings saved!");
+
     } catch (error) {
-        setStatus("generalStatus", "Could not save settings. Check bot.js.");
+        setStatus("generalStatus", "Could not save settings.");
         console.error(error);
     }
 }
@@ -445,8 +466,4 @@ document.addEventListener("DOMContentLoaded", () => {
     setupNavigation();
     loadDashboard();
     loadDiscordOptions();
-    loadLevels();
-    loadWelcome();
-    loadGoodbye();
-    loadOtherSettings();
 });
