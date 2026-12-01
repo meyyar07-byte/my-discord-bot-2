@@ -1,0 +1,557 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MY BOT Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .level-box {
+      background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .level-box label {
+      display: block;
+      margin-bottom: 9px;
+      font-weight: 600;
+    }
+
+    .level-box input,
+    .level-box select,
+    .level-box textarea {
+      width: 100%;
+      padding: 11px;
+      border-radius: 8px;
+      border: 1px solid #444;
+      background: #171923;
+      color: white;
+      box-sizing: border-box;
+    }
+
+    .level-box textarea {
+      min-height: 85px;
+      resize: vertical;
+    }
+
+    .level-box small {
+      display: block;
+      margin-top: 8px;
+      opacity: .65;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toggle-row input {
+      width: 20px;
+    }
+
+    .level-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .level-actions button {
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .save-levels {
+      background: #7957ff;
+      color: white;
+    }
+
+    .reset-levels {
+      background: #333;
+      color: white;
+    }
+
+    .level-status {
+      margin-top: 14px;
+      color: #aaa;
+    }
+
+    .member-tools {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .member-tools input {
+      flex: 1;
+      min-width: 120px;
+    }
+
+    .settings-panel {
+      margin-top: 24px;
+      scroll-margin-top: 20px;
+    }
+
+    .section-note {
+      opacity: .7;
+      font-size: 13px;
+    }
+
+    .level-box select {
+      cursor: pointer;
+    }
+
+    @media(max-width:600px) {
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+<div class="dashboard">
+
+  <aside class="sidebar">
+    <div class="logo">
+      MY BOT<span>.</span>
+      <small>CONTROL PANEL</small>
+    </div>
+
+    <nav>
+      <a href="#dashboard" class="active">Dashboard</a>
+      <a href="#moderation">Moderation</a>
+      <a href="#welcome">Welcome</a>
+      <a href="#goodbye">Goodbye</a>
+      <a href="#levels">Level System</a>
+      <a href="#tickets">Tickets</a>
+      <a href="#suggestions">Suggestions</a>
+      <a href="#settings">Settings</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span class="status"></span> Bot Dashboard
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <header class="topbar">
+      <div>
+        <span class="small-title">CONTROL CENTER</span>
+        <h1>Dashboard</h1>
+      </div>
+
+      <div class="online">
+        <span class="status"></span>
+        Checking connection...
+      </div>
+    </header>
+
+    <!-- DASHBOARD -->
+    <section class="hero" id="dashboard">
+      <div class="water"></div>
+      <div class="hero-content">
+        <span class="tag">WELCOME BACK</span>
+        <h2>Welcome to your dashboard</h2>
+        <p>Manage your Discord bot from one place.</p>
+      </div>
+    </section>
+
+    <section class="stats">
+      <div class="stat-card">
+        <span>SERVERS</span>
+        <h2 id="serverCount">0</h2>
+        <p>Connected servers</p>
+      </div>
+
+      <div class="stat-card">
+        <span>COMMANDS</span>
+        <h2>6</h2>
+        <p>Bot commands</p>
+      </div>
+
+      <div class="stat-card">
+        <span>LEVEL SYSTEM</span>
+        <h2 id="levelState">On</h2>
+        <p>XP and rewards</p>
+      </div>
+    </section>
+
+    <section class="content-grid">
+      <div class="panel">
+        <div class="panel-icon">🛡️</div>
+        <h3>Moderation</h3>
+        <p>Manage moderation settings.</p>
+        <a href="#moderation" class="panel-link">Open Settings →</a>
+      </div>
+
+      <div class="panel">
+        <div class="panel-icon">👋</div>
+        <h3>Welcome System</h3>
+        <p>Customize welcome messages.</p>
+        <a href="#welcome" class="panel-link">Open Settings →</a>
+      </div>
+
+      <div class="panel">
+        <div class="panel-icon">🎫</div>
+        <h3>Tickets</h3>
+        <p>Manage private support tickets.</p>
+        <a href="#tickets" class="panel-link">Open Settings →</a>
+      </div>
+
+      <div class="panel">
+        <div class="panel-icon">💡</div>
+        <h3>Suggestions</h3>
+        <p>Manage member suggestions.</p>
+        <a href="#suggestions" class="panel-link">Open Settings →</a>
+      </div>
+    </section>
+
+    <!-- MODERATION -->
+    <section class="panel settings-panel" id="moderation">
+      <h2>🛡️ Moderation Settings</h2>
+      <p>Configure your server moderation system.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="moderationEnabled">Enable Moderation</label>
+            <input type="checkbox" id="moderationEnabled" checked>
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="logChannel">Moderation Log Channel</label>
+          <select id="logChannel">
+            <option value="">Loading channels...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveModeration"
+          onclick="saveOtherSettings()">Save Moderation</button>
+      </div>
+
+      <p class="level-status" id="moderationStatus"></p>
+      <p class="section-note">
+        Commands: !kick, !ban, !clear, !ping, !help
+      </p>
+    </section>
+
+    <!-- WELCOME -->
+    <section class="panel settings-panel" id="welcome">
+      <h2>👋 Welcome Settings</h2>
+      <p>Send a message when a new member joins.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="welcomeEnabled">Enable Welcome</label>
+            <input type="checkbox" id="welcomeEnabled">
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="welcomeChannel">Welcome Channel</label>
+          <select id="welcomeChannel">
+            <option value="">Loading channels...</option>
+          </select>
+        </div>
+
+        <div class="level-box">
+          <label for="welcomeMessage">Welcome Message</label>
+          <textarea id="welcomeMessage"
+            placeholder="Welcome {user} to the server!"></textarea>
+          <small>Variable: {user}</small>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveWelcome"
+          onclick="saveWelcome()">Save Welcome</button>
+      </div>
+
+      <p class="level-status" id="welcomeStatus"></p>
+    </section>
+
+    <!-- GOODBYE -->
+    <section class="panel settings-panel" id="goodbye">
+      <h2>👋 Goodbye Settings</h2>
+      <p>Send a message when a member leaves.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="goodbyeEnabled">Enable Goodbye</label>
+            <input type="checkbox" id="goodbyeEnabled">
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="goodbyeChannel">Goodbye Channel</label>
+          <select id="goodbyeChannel">
+            <option value="">Loading channels...</option>
+          </select>
+        </div>
+
+        <div class="level-box">
+          <label for="goodbyeMessage">Goodbye Message</label>
+          <textarea id="goodbyeMessage"
+            placeholder="Goodbye {user}!"></textarea>
+          <small>Variable: {user}</small>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveGoodbye"
+          onclick="saveGoodbye()">Save Goodbye</button>
+      </div>
+
+      <p class="level-status" id="goodbyeStatus"></p>
+    </section>
+
+    <!-- LEVEL SYSTEM -->
+    <section class="panel settings-panel" id="levels">
+      <h2>⭐ Level System Settings</h2>
+      <p>Control XP, levels and rewards.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="enabled">Enable Level System</label>
+            <input type="checkbox" id="enabled" checked>
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="xpAmount">XP Per Message</label>
+          <input type="number" id="xpAmount" value="5" min="0">
+        </div>
+
+        <div class="level-box">
+          <label for="minXP">Minimum Random XP</label>
+          <input type="number" id="minXP" value="5" min="0">
+        </div>
+
+        <div class="level-box">
+          <label for="maxXP">Maximum Random XP</label>
+          <input type="number" id="maxXP" value="10" min="0">
+        </div>
+
+        <div class="level-box">
+          <label for="cooldown">XP Cooldown (Seconds)</label>
+          <input type="number" id="cooldown" value="60" min="0">
+        </div>
+
+        <div class="level-box">
+          <label for="formula">XP Level Formula</label>
+          <select id="formula">
+            <option value="sqrt">Square Root Formula</option>
+            <option value="linear">Linear Formula</option>
+            <option value="custom">Custom Formula</option>
+          </select>
+        </div>
+
+        <div class="level-box">
+          <label for="announcementChannel">Announcement Channel</label>
+          <select id="announcementChannel">
+            <option value="">Loading channels...</option>
+          </select>
+        </div>
+
+        <div class="level-box">
+          <label for="levelMessage">Level Up Message</label>
+          <textarea id="levelMessage"
+            placeholder="Congratulations {user}! You reached level {level}!"></textarea>
+          <small>Variables: {user}, {level}</small>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" onclick="saveLevels()">
+          Save Level Settings
+        </button>
+
+        <button class="reset-levels" onclick="loadLevels()">
+          Reload Settings
+        </button>
+      </div>
+
+      <p class="level-status" id="levelStatus">
+        Waiting for connection...
+      </p>
+    </section>
+
+    <!-- MEMBER MANAGEMENT -->
+    <section class="panel settings-panel">
+      <h2>👥 Member Level Management</h2>
+      <p>Manage XP and levels for server members.</p>
+
+      <div class="member-tools">
+        <input id="memberId" type="text"
+          placeholder="Member Discord ID">
+
+        <input id="memberXP" type="number"
+          placeholder="New XP" min="0">
+
+        <input id="memberLevel" type="number"
+          placeholder="New Level" min="0">
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" onclick="updateMember()">
+          Update Member
+        </button>
+      </div>
+
+      <p id="memberStatus" class="level-status"></p>
+    </section>
+
+    <!-- ROLE REWARDS -->
+    <section class="panel settings-panel">
+      <h2>🏆 Level Role Rewards</h2>
+      <p>Give members roles when they reach a level.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <label for="rewardLevel">Required Level</label>
+          <input id="rewardLevel" type="number"
+            min="1" placeholder="Example: 10">
+        </div>
+
+        <div class="level-box">
+          <label for="rewardRole">Reward Role</label>
+          <select id="rewardRole">
+            <option value="">Loading roles...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" onclick="addReward()">
+          Add Level Reward
+        </button>
+      </div>
+
+      <div id="rewardsList"></div>
+    </section>
+
+    <!-- TICKETS -->
+    <section class="panel settings-panel" id="tickets">
+      <h2>🎫 Ticket System</h2>
+      <p>Configure private support tickets.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="ticketsEnabled">Enable Tickets</label>
+            <input type="checkbox" id="ticketsEnabled" checked>
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="ticketCategory">Ticket Category</label>
+          <select id="ticketCategory">
+            <option value="">Loading categories...</option>
+          </select>
+        </div>
+
+        <div class="level-box">
+          <label for="supportRole">Support Role</label>
+          <select id="supportRole">
+            <option value="">Loading roles...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveTickets"
+          onclick="saveOtherSettings()">Save Ticket Settings</button>
+      </div>
+
+      <p class="level-status" id="ticketsStatus"></p>
+      <p class="section-note">Ticket command: !ticket</p>
+    </section>
+
+    <!-- SUGGESTIONS -->
+    <section class="panel settings-panel" id="suggestions">
+      <h2>💡 Suggestions System</h2>
+      <p>Choose where member suggestions are sent.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <div class="toggle-row">
+            <label for="suggestionsEnabled">Enable Suggestions</label>
+            <input type="checkbox" id="suggestionsEnabled" checked>
+          </div>
+        </div>
+
+        <div class="level-box">
+          <label for="suggestionChannel">Suggestions Channel</label>
+          <select id="suggestionChannel">
+            <option value="">Loading channels...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveSuggestions"
+          onclick="saveOtherSettings()">Save Suggestions</button>
+      </div>
+
+      <p class="level-status" id="suggestionsStatus"></p>
+      <p class="section-note">Suggestion command: !suggest</p>
+    </section>
+
+    <!-- GENERAL SETTINGS -->
+    <section class="panel settings-panel" id="settings">
+      <h2>⚙️ Bot Settings</h2>
+      <p>General bot configuration.</p>
+
+      <div class="settings-grid">
+        <div class="level-box">
+          <label for="botPrefix">Command Prefix</label>
+          <input id="botPrefix" type="text" value="!" maxlength="5">
+        </div>
+
+        <div class="level-box">
+          <label>Bot Status</label>
+          <p id="botStatus">Checking connection...</p>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button class="save-levels" id="saveGeneral"
+          onclick="saveOtherSettings()">Save General Settings</button>
+      </div>
+
+      <p class="level-status" id="generalStatus"></p>
+    </section>
+
+    <footer>MY BOT DASHBOARD © 2026</footer>
+
+  </main>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
