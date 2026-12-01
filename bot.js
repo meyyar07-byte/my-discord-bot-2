@@ -1,10 +1,11 @@
 
+"use strict";
+
 require("dotenv").config();
 
 const {
   Client,
   GatewayIntentBits,
-  Partials,
   PermissionsBitField,
   ChannelType,
   ActionRowBuilder,
@@ -21,8 +22,9 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 
+// FILES
 const CONFIG_FILE = path.join(__dirname, "backend.json");
 const DATA_FILE = path.join(__dirname, "bot-data.json");
 
@@ -51,29 +53,41 @@ function saveData() {
   writeJSON(DATA_FILE, data);
 }
 
-// حماية الداشبورد
+// HEALTH CHECK
+app.get("/health", (req, res) => {
+  res.send("OK");
+});
+
+// DASHBOARD SECURITY
 app.use((req, res, next) => {
   const username = process.env.DASHBOARD_USER;
   const password = process.env.DASHBOARD_PASSWORD;
 
   if (!username || !password) {
-    return res.status(503).send("Dashboard login is not configured.");
+    return res.status(503).send(
+      "Dashboard login is not configured."
+    );
   }
 
   const auth = req.headers.authorization;
 
   if (auth && auth.startsWith("Basic ")) {
-    const decoded = Buffer.from(
-      auth.split(" ")[1],
-      "base64"
-    ).toString();
+    try {
+      const decoded = Buffer.from(
+        auth.split(" ")[1],
+        "base64"
+      ).toString();
 
-    const separator = decoded.indexOf(":");
-    const user = decoded.slice(0, separator);
-    const pass = decoded.slice(separator + 1);
+      const separator = decoded.indexOf(":");
 
-    if (user === username && pass === password) {
-      return next();
+      const user = decoded.slice(0, separator);
+      const pass = decoded.slice(separator + 1);
+
+      if (user === username && pass === password) {
+        return next();
+      }
+    } catch {
+      // Invalid authorization header
     }
   }
 
@@ -85,66 +99,87 @@ app.use((req, res, next) => {
   return res.status(401).send("Login required");
 });
 
-// ملفات الداشبورد
+// DASHBOARD FILES
 app.use(express.static(path.join(__dirname, "public")));
 
-// البوت
+// DISCORD CLIENT
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent
-  ],
-  partials: [Partials.Channel]
+  ]
 });
 
-// الإعدادات الافتراضية
-function getGuildConfig(guildId) {
-  if (!config[guildId]) {
-    config[guildId] = {
-      levels: {
-        enabled: true,
-        minXP: 5,
-        maxXP: 10,
-        cooldown: 60,
-        announcementChannel: "",
-        rewards: []
-      },
-      welcome: {
-        enabled: false,
-        channelId: "",
-        message: "أهلاً {user} نورت السيرفر!"
-      },
-      goodbye: {
-        enabled: false,
-        channelId: "",
-        message: "مع السلامة {user}!"
-      },
-      moderation: {
-        enabled: true,
-        logChannel: ""
-      },
-      tickets: {
-        enabled: true,
-        categoryId: "",
-        supportRoleId: ""
-      },
-      suggestions: {
-        enabled: true,
-        channelId: ""
-      },
-      bot: {
-        prefix: "!"
-      }
-    };
+// DEFAULT SETTINGS
+function defaultGuildConfig() {
+  return {
+    levels: {
+      enabled: true,
+      xpAmount: 5,
+      minXP: 5,
+      maxXP: 10,
+      cooldown: 60,
+      formula: "sqrt",
+      announcementChannel: "",
+      levelMessage: "مبروك {user}! وصلت للمستوى {level}!",
+      rewards: []
+    },
 
+    welcome: {
+      enabled: false,
+      channelId: "",
+      message: "أهلاً {user} نورت السيرفر!"
+    },
+
+    goodbye: {
+      enabled: false,
+      channelId: "",
+      message: "مع السلامة {user}!"
+    },
+
+    moderation: {
+      enabled: true,
+      logChannel: ""
+    },
+
+    tickets: {
+      enabled: true,
+      categoryId: "",
+      supportRoleId: ""
+    },
+
+    suggestions: {
+      enabled: true,
+      channelId: ""
+    },
+
+    bot: {
+      prefix: "!"
+    }
+  };
+}
+
+function getGuildConfig(guildId) {
+  const defaults = defaultGuildConfig();
+
+  if (!config[guildId]) {
+    config[guildId] = defaults;
     saveConfig();
+  } else {
+    for (const key of Object.keys(defaults)) {
+      config[guildId][key] = {
+        ...defaults[key],
+        ...(config[guildId][key] || {})
+      };
+    }
   }
 
   return config[guildId];
 }
 
+// MEMBER DATA
 function getMemberData(guildId, userId) {
   const key = `${guildId}_${userId}`;
 
@@ -159,10 +194,18 @@ function getMemberData(guildId, userId) {
   return data.members[key];
 }
 
-function calculateLevel(xp) {
+// LEVEL CALCULATION
+function calculateLevel(xp, formula = "sqrt") {
+  xp = Math.max(0, Number(xp) || 0);
+
+  if (formula === "linear") {
+    return Math.floor(xp / 100);
+  }
+
   return Math.floor(Math.sqrt(xp / 100));
 }
 
+// GUILD
 function getGuild(req, res) {
   const guildId =
     req.query.guildId ||
@@ -187,17 +230,60 @@ function getGuild(req, res) {
   return guild;
 }
 
-function formatMessage(message, member) {
+// MESSAGE FORMAT
+function formatMessage(message, member, level) {
   return String(message || "")
     .replaceAll("{user}", `<@${member.id}>`)
-    .replaceAll("{username}", member.user.username);
+    .replaceAll("{username}", member.user.username)
+    .replaceAll("{level}", String(level ?? ""));
 }
 
-// حالة البوت
-app.get("/health", (req, res) => {
-  res.send("OK");
+// DISCORD OPTIONS
+app.get("/api/discord-options", async (req, res) => {
+  try {
+    const guild = getGuild(req, res);
+    if (!guild) return;
+
+    await guild.channels.fetch();
+    await guild.roles.fetch();
+
+    res.json({
+      channels: guild.channels.cache
+        .filter(channel =>
+          channel.type === ChannelType.GuildText ||
+          channel.type === ChannelType.GuildAnnouncement
+        )
+        .map(channel => ({
+          id: channel.id,
+          name: channel.name
+        })),
+
+      categories: guild.channels.cache
+        .filter(channel =>
+          channel.type === ChannelType.GuildCategory
+        )
+        .map(channel => ({
+          id: channel.id,
+          name: channel.name
+        })),
+
+      roles: guild.roles.cache
+        .filter(role => role.id !== guild.id)
+        .map(role => ({
+          id: role.id,
+          name: role.name
+        }))
+    });
+  } catch (error) {
+    console.error("Discord options:", error);
+
+    res.status(500).json({
+      error: "Could not load Discord options"
+    });
+  }
 });
 
+// STATUS
 app.get("/api/status", (req, res) => {
   res.json({
     online: client.isReady(),
@@ -206,7 +292,7 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-// قائمة السيرفرات
+// GUILDS
 app.get("/api/guilds", (req, res) => {
   res.json(
     client.guilds.cache.map(guild => ({
@@ -216,7 +302,7 @@ app.get("/api/guilds", (req, res) => {
   );
 });
 
-// قائمة الرومات
+// CHANNELS
 app.get("/api/channels", async (req, res) => {
   try {
     const guild = getGuild(req, res);
@@ -224,25 +310,25 @@ app.get("/api/channels", async (req, res) => {
 
     await guild.channels.fetch();
 
-    const channels = guild.channels.cache
-      .filter(channel =>
-        channel.type === ChannelType.GuildText ||
-        channel.type === ChannelType.GuildAnnouncement
-      )
-      .map(channel => ({
-        id: channel.id,
-        name: channel.name,
-        type: channel.type
-      }));
-
-    res.json(channels);
+    res.json(
+      guild.channels.cache
+        .filter(channel =>
+          channel.type === ChannelType.GuildText ||
+          channel.type === ChannelType.GuildAnnouncement
+        )
+        .map(channel => ({
+          id: channel.id,
+          name: channel.name,
+          type: channel.type
+        }))
+    );
   } catch (error) {
-    console.error("Channels error:", error);
+    console.error("Channels:", error);
     res.status(500).json({ error: "Failed to load channels" });
   }
 });
 
-// قائمة الرتب
+// ROLES
 app.get("/api/roles", async (req, res) => {
   try {
     const guild = getGuild(req, res);
@@ -250,24 +336,26 @@ app.get("/api/roles", async (req, res) => {
 
     await guild.roles.fetch();
 
-    const roles = guild.roles.cache
-      .filter(role => role.id !== guild.id)
-      .map(role => ({
-        id: role.id,
-        name: role.name
-      }));
-
-    res.json(roles);
+    res.json(
+      guild.roles.cache
+        .filter(role => role.id !== guild.id)
+        .map(role => ({
+          id: role.id,
+          name: role.name
+        }))
+    );
   } catch (error) {
-    console.error("Roles error:", error);
+    console.error("Roles:", error);
     res.status(500).json({ error: "Failed to load roles" });
   }
 });
 
-// الترحيب
+// WELCOME EVENT
 client.on("guildMemberAdd", async member => {
   try {
-    const settings = getGuildConfig(member.guild.id).welcome;
+    const settings = getGuildConfig(
+      member.guild.id
+    ).welcome;
 
     if (!settings.enabled || !settings.channelId) return;
 
@@ -281,14 +369,16 @@ client.on("guildMemberAdd", async member => {
       );
     }
   } catch (error) {
-    console.error("Welcome error:", error);
+    console.error("Welcome:", error);
   }
 });
 
-// المغادرة
+// GOODBYE EVENT
 client.on("guildMemberRemove", async member => {
   try {
-    const settings = getGuildConfig(member.guild.id).goodbye;
+    const settings = getGuildConfig(
+      member.guild.id
+    ).goodbye;
 
     if (!settings.enabled || !settings.channelId) return;
 
@@ -302,18 +392,18 @@ client.on("guildMemberRemove", async member => {
       );
     }
   } catch (error) {
-    console.error("Goodbye error:", error);
+    console.error("Goodbye:", error);
   }
 });
 
-// نظام المستويات والأوامر
+// XP AND COMMANDS
 client.on("messageCreate", async message => {
   try {
     if (!message.guild || message.author.bot) return;
 
     const settings = getGuildConfig(message.guild.id);
 
-    // XP
+    // XP SYSTEM
     if (settings.levels.enabled) {
       const memberData = getMemberData(
         message.guild.id,
@@ -321,32 +411,42 @@ client.on("messageCreate", async message => {
       );
 
       const now = Date.now();
+
       const cooldown = Math.max(
         0,
-        Number(settings.levels.cooldown) || 60
+        Number(settings.levels.cooldown) || 0
       ) * 1000;
 
       if (now - memberData.lastXP >= cooldown) {
         const min = Math.max(
           0,
-          Number(settings.levels.minXP) || 5
+          Number(settings.levels.minXP) || 0
         );
 
         const max = Math.max(
           min,
-          Number(settings.levels.maxXP) || 10
+          Number(settings.levels.maxXP) || min
         );
 
         const gained = Math.floor(
           Math.random() * (max - min + 1) + min
         );
 
-        const oldLevel = calculateLevel(memberData.xp);
+        const formula = settings.levels.formula || "sqrt";
+
+        const oldLevel = calculateLevel(
+          memberData.xp,
+          formula
+        );
 
         memberData.xp += gained;
         memberData.lastXP = now;
 
-        const newLevel = calculateLevel(memberData.xp);
+        const newLevel = calculateLevel(
+          memberData.xp,
+          formula
+        );
+
         memberData.level = newLevel;
 
         if (newLevel > oldLevel) {
@@ -356,10 +456,15 @@ client.on("messageCreate", async message => {
 
           if (channel?.isTextBased()) {
             await channel.send(
-              `🎉 مبروك <@${message.author.id}>! وصلت للمستوى ${newLevel}`
+              formatMessage(
+                settings.levels.levelMessage,
+                message.member,
+                newLevel
+              )
             );
           }
 
+          // LEVEL REWARDS
           for (const reward of settings.levels.rewards || []) {
             if (
               newLevel >= Number(reward.level) &&
@@ -369,7 +474,11 @@ client.on("messageCreate", async message => {
                 reward.roleId
               );
 
-              if (role) {
+              if (
+                role &&
+                message.member &&
+                !message.member.roles.cache.has(role.id)
+              ) {
                 await message.member.roles.add(role)
                   .catch(console.error);
               }
@@ -381,7 +490,9 @@ client.on("messageCreate", async message => {
       }
     }
 
+    // COMMANDS
     const prefix = settings.bot.prefix || "!";
+
     if (!message.content.startsWith(prefix)) return;
 
     const args = message.content
@@ -391,10 +502,14 @@ client.on("messageCreate", async message => {
 
     const command = (args.shift() || "").toLowerCase();
 
+    // PING
     if (command === "ping") {
-      return message.reply(`Pong! ${client.ws.ping}ms`);
+      return message.reply(
+        `Pong! ${client.ws.ping}ms`
+      );
     }
 
+    // HELP
     if (command === "help") {
       return message.reply(
         "**أوامر البوت**\n" +
@@ -409,17 +524,34 @@ client.on("messageCreate", async message => {
       );
     }
 
+    // RANK
     if (command === "rank") {
       const member = getMemberData(
         message.guild.id,
         message.author.id
       );
 
+      const level = calculateLevel(
+        member.xp,
+        settings.levels.formula
+      );
+
       return message.reply(
-        `⭐ المستوى: ${calculateLevel(member.xp)}\n✨ XP: ${member.xp}`
+        `⭐ المستوى: ${level}\n✨ XP: ${member.xp}`
       );
     }
 
+    // MODERATION
+    if (
+      ["kick", "ban", "clear"].includes(command) &&
+      !settings.moderation.enabled
+    ) {
+      return message.reply(
+        "نظام الإشراف متوقف حالياً."
+      );
+    }
+
+    // KICK
     if (command === "kick") {
       if (!message.member.permissions.has(
         PermissionsBitField.Flags.KickMembers
@@ -429,15 +561,22 @@ client.on("messageCreate", async message => {
 
       const target = message.mentions.members.first();
 
-      if (!target) return message.reply("منشن العضو أولاً.");
+      if (!target) {
+        return message.reply("منشن العضو أولاً.");
+      }
+
       if (!target.kickable) {
         return message.reply("ما أقدر أطرد هذا العضو.");
       }
 
       await target.kick();
-      return message.reply(`تم طرد ${target.user.tag}`);
+
+      return message.reply(
+        `تم طرد ${target.user.tag}`
+      );
     }
 
+    // BAN
     if (command === "ban") {
       if (!message.member.permissions.has(
         PermissionsBitField.Flags.BanMembers
@@ -447,26 +586,41 @@ client.on("messageCreate", async message => {
 
       const target = message.mentions.members.first();
 
-      if (!target) return message.reply("منشن العضو أولاً.");
+      if (!target) {
+        return message.reply("منشن العضو أولاً.");
+      }
+
       if (!target.bannable) {
         return message.reply("ما أقدر أحظر هذا العضو.");
       }
 
       await target.ban();
-      return message.reply(`تم حظر ${target.user.tag}`);
+
+      return message.reply(
+        `تم حظر ${target.user.tag}`
+      );
     }
 
+    // CLEAR
     if (command === "clear") {
       if (!message.member.permissions.has(
         PermissionsBitField.Flags.ManageMessages
       )) {
-        return message.reply("ما عندك صلاحية مسح الرسائل.");
+        return message.reply(
+          "ما عندك صلاحية مسح الرسائل."
+        );
       }
 
       const amount = Number(args[0]);
 
-      if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
-        return message.reply("اكتب رقماً من 1 إلى 100.");
+      if (
+        !Number.isInteger(amount) ||
+        amount < 1 ||
+        amount > 100
+      ) {
+        return message.reply(
+          "اكتب رقماً من 1 إلى 100."
+        );
       }
 
       const deleted = await message.channel.bulkDelete(
@@ -483,22 +637,32 @@ client.on("messageCreate", async message => {
       }, 4000);
     }
 
+    // TICKET
     if (command === "ticket") {
       await sendTicketPanel(message.channel);
     }
 
+    // SUGGESTIONS
     if (command === "suggest") {
       const suggestion = args.join(" ");
+
       const channel = message.guild.channels.cache.get(
         settings.suggestions.channelId
       );
 
       if (!suggestion) {
-        return message.reply("اكتب اقتراحك بعد الأمر.");
+        return message.reply(
+          "اكتب اقتراحك بعد الأمر."
+        );
       }
 
-      if (!settings.suggestions.enabled || !channel?.isTextBased()) {
-        return message.reply("نظام الاقتراحات غير مضبوط.");
+      if (
+        !settings.suggestions.enabled ||
+        !channel?.isTextBased()
+      ) {
+        return message.reply(
+          "نظام الاقتراحات غير مضبوط."
+        );
       }
 
       const embed = new EmbedBuilder()
@@ -510,18 +674,24 @@ client.on("messageCreate", async message => {
         })
         .setTimestamp();
 
-      const sent = await channel.send({ embeds: [embed] });
+      const sent = await channel.send({
+        embeds: [embed]
+      });
+
       await sent.react("👍");
       await sent.react("👎");
 
-      return message.reply("تم إرسال اقتراحك!");
+      return message.reply(
+        "تم إرسال اقتراحك!"
+      );
     }
+
   } catch (error) {
     console.error("Message error:", error);
   }
 });
 
-// لوحة التذاكر
+// TICKET PANEL
 async function sendTicketPanel(channel) {
   const menu = new StringSelectMenuBuilder()
     .setCustomId("ticket_create")
@@ -557,11 +727,12 @@ async function sendTicketPanel(channel) {
   });
 }
 
-// تفاعلات التذاكر
+// INTERACTIONS
 client.on("interactionCreate", async interaction => {
   try {
     if (!interaction.guild) return;
 
+    // CREATE TICKET
     if (
       interaction.isStringSelectMenu() &&
       interaction.customId === "ticket_create"
@@ -589,6 +760,8 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      const ticketType = interaction.values[0];
+
       const options = {
         name: `ticket-${interaction.user.username}`
           .toLowerCase()
@@ -599,7 +772,9 @@ client.on("interactionCreate", async interaction => {
         permissionOverwrites: [
           {
             id: interaction.guild.id,
-            deny: [PermissionsBitField.Flags.ViewChannel]
+            deny: [
+              PermissionsBitField.Flags.ViewChannel
+            ]
           },
           {
             id: interaction.user.id,
@@ -627,17 +802,23 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-      const ticket = await interaction.guild.channels.create(options);
+      const ticket = await interaction.guild.channels.create(
+        options
+      );
 
       const closeButton = new ButtonBuilder()
         .setCustomId("ticket_close")
         .setLabel("إغلاق التذكرة")
         .setStyle(ButtonStyle.Danger);
 
-      const row = new ActionRowBuilder().addComponents(closeButton);
+      const row = new ActionRowBuilder()
+        .addComponents(closeButton);
 
       await ticket.send({
-        content: `أهلاً ${interaction.user}، اشرح مشكلتك هنا.`,
+        content:
+          `أهلاً ${interaction.user}، ` +
+          `نوع التذكرة: **${ticketType}**\n` +
+          "اشرح مشكلتك هنا.",
         components: [row]
       });
 
@@ -647,6 +828,7 @@ client.on("interactionCreate", async interaction => {
       });
     }
 
+    // CLOSE TICKET
     if (
       interaction.isButton() &&
       interaction.customId === "ticket_close"
@@ -655,6 +837,7 @@ client.on("interactionCreate", async interaction => {
         ?.replace("ticket-owner:", "");
 
       const isOwner = ownerId === interaction.user.id;
+
       const isStaff = interaction.memberPermissions?.has(
         PermissionsBitField.Flags.ManageChannels
       );
@@ -666,12 +849,15 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-      await interaction.reply("سيتم إغلاق التذكرة بعد 3 ثوانٍ.");
+      await interaction.reply(
+        "سيتم إغلاق التذكرة بعد 3 ثوانٍ."
+      );
 
       setTimeout(() => {
         interaction.channel.delete().catch(console.error);
       }, 3000);
     }
+
   } catch (error) {
     console.error("Interaction error:", error);
 
@@ -684,7 +870,7 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
-// إعدادات الترحيب
+// WELCOME SETTINGS
 app.get("/api/welcome-settings", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
@@ -703,10 +889,11 @@ app.post("/api/welcome-settings", (req, res) => {
   settings.message = String(req.body.message || "");
 
   saveConfig();
+
   res.json({ success: true });
 });
 
-// إعدادات المغادرة
+// GOODBYE SETTINGS
 app.get("/api/leave-settings", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
@@ -725,10 +912,11 @@ app.post("/api/leave-settings", (req, res) => {
   settings.message = String(req.body.message || "");
 
   saveConfig();
+
   res.json({ success: true });
 });
 
-// إعدادات المستويات
+// LEVEL SETTINGS
 app.get("/api/level-settings", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
@@ -740,26 +928,62 @@ app.post("/api/level-settings", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
 
-  const settings = getGuildConfig(guild.id).levels;
   const body = req.body;
+  const settings = getGuildConfig(guild.id).levels;
+
+  const minXP = Number(body.minXP);
+  const maxXP = Number(body.maxXP);
+  const xpAmount = Number(body.xpAmount);
+  const cooldown = Number(body.cooldown);
+
+  if (
+    ![minXP, maxXP, xpAmount, cooldown].every(Number.isFinite) ||
+    minXP < 0 ||
+    maxXP < minXP ||
+    xpAmount < 0 ||
+    cooldown < 0
+  ) {
+    return res.status(400).json({
+      error: "Invalid level settings"
+    });
+  }
 
   settings.enabled = Boolean(body.enabled);
-  settings.minXP = Math.max(0, Number(body.minXP) || 0);
-  settings.maxXP = Math.max(
-    settings.minXP,
-    Number(body.maxXP) || settings.minXP
+  settings.xpAmount = xpAmount;
+  settings.minXP = minXP;
+  settings.maxXP = maxXP;
+  settings.cooldown = cooldown;
+
+  settings.formula = [
+    "sqrt",
+    "linear",
+    "custom"
+  ].includes(body.formula)
+    ? body.formula
+    : "sqrt";
+
+  settings.announcementChannel =
+    body.announcementChannel || "";
+
+  settings.levelMessage = String(
+    body.levelMessage ||
+    "مبروك {user}! وصلت للمستوى {level}!"
   );
-  settings.cooldown = Math.max(0, Number(body.cooldown) || 0);
-  settings.announcementChannel = body.announcementChannel || "";
+
   settings.rewards = Array.isArray(body.rewards)
-    ? body.rewards
+    ? body.rewards.filter(reward =>
+        Number.isInteger(Number(reward.level)) &&
+        Number(reward.level) >= 1 &&
+        /^\d{17,20}$/.test(reward.roleId || "")
+      )
     : [];
 
   saveConfig();
+
   res.json({ success: true });
 });
 
-// إعدادات عامة
+// GENERAL SETTINGS
 app.get("/api/settings", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
@@ -774,69 +998,84 @@ app.post("/api/settings", (req, res) => {
   const settings = getGuildConfig(guild.id);
   const body = req.body;
 
-  if (body.moderation) {
-    settings.moderation = {
-      ...settings.moderation,
-      ...body.moderation
-    };
-  }
-
-  if (body.tickets) {
-    settings.tickets = {
-      ...settings.tickets,
-      ...body.tickets
-    };
-  }
-
-  if (body.suggestions) {
-    settings.suggestions = {
-      ...settings.suggestions,
-      ...body.suggestions
-    };
-  }
-
-  if (body.bot) {
-    settings.bot = {
-      ...settings.bot,
-      ...body.bot
-    };
+  for (const key of [
+    "moderation",
+    "tickets",
+    "suggestions",
+    "bot"
+  ]) {
+    if (body[key] && typeof body[key] === "object") {
+      settings[key] = {
+        ...settings[key],
+        ...body[key]
+      };
+    }
   }
 
   saveConfig();
+
   res.json({ success: true });
 });
 
-// جلب مستوى عضو
+// UPDATE MEMBER XP AND LEVEL
 app.post("/api/member-level", (req, res) => {
   const guild = getGuild(req, res);
   if (!guild) return;
 
-  const userId = req.body.userId;
+  const { userId, xp, level } = req.body;
 
-  if (!userId) {
+  if (
+    !/^\d{17,20}$/.test(userId || "") ||
+    !Number.isInteger(xp) ||
+    !Number.isInteger(level) ||
+    xp < 0 ||
+    level < 0
+  ) {
     return res.status(400).json({
-      error: "userId is required"
+      error: "Invalid member data"
     });
   }
 
   const member = getMemberData(guild.id, userId);
 
+  member.xp = Math.max(
+    xp,
+    level * level * 100
+  );
+
+  member.level = calculateLevel(
+    member.xp,
+    getGuildConfig(guild.id).levels.formula
+  );
+
+  saveData();
+
   res.json({
+    success: true,
     xp: member.xp,
-    level: calculateLevel(member.xp)
+    level: member.level
   });
 });
 
-// تشغيل الموقع
+// START SERVER
 app.listen(PORT, () => {
-  console.log(`Dashboard API running on port ${PORT}`);
+  console.log(
+    `Dashboard API running on port ${PORT}`
+  );
 });
 
-// تشغيل البوت
+// START DISCORD BOT
+client.once("ready", () => {
+  console.log(
+    `Bot is online: ${client.user.tag}`
+  );
+});
+
 if (!process.env.DISCORD_TOKEN) {
   console.error("DISCORD_TOKEN is missing!");
 } else {
-  client.login(process.env.DISCORD_TOKEN).catch(error => {
-    console.error("Discord login failed:", error);
-  });
+  client.login(process.env.DISCORD_TOKEN)
+    .catch(error => {
+      console.error("Discord login failed:", error);
+    });
 }
